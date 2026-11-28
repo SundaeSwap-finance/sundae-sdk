@@ -167,9 +167,13 @@ describe("DatumBuilderV4", () => {
         fee: { num: 1n, den: 10n },
       });
       expect(schema.bounty_k).toEqual({ num: 0n, den: 1n });
-      expect(schema.waive_fee_on_claim).toEqual(false);
-      // Golden CBOR from sundae-v4 blueprint serialize(ConstantSumConfig, …).
-      expect(inline).toEqual("d8799f9f0101ffd8799f010affd8799f0001ffd87980ff");
+      // No waiver: a claim step's swap pays the fee in full.
+      expect(schema.balance_fee).toEqual({ num: 1n, den: 10n });
+      // ConstantSumConfig = [prices, fee, bounty_k, balance_fee], all
+      // Rationals after the prices (sundae-v4 115f19d).
+      expect(inline).toEqual(
+        "d8799f9f0101ffd8799f010affd8799f0001ffd8799f010affff",
+      );
     });
   });
 
@@ -184,9 +188,9 @@ describe("DatumBuilderV4", () => {
         fee: { num: 1n, den: 10n },
       });
       const csStateHash = DatumBuilderV4.hashModuleConfig(csConfig.inline);
-      // blake2b_256 of the CS config CBOR (verified against sundae-v4).
+      // blake2b_256 of the CS config CBOR above.
       expect(csStateHash).toEqual(
-        "1000fdabb5fe420325e8c9bf815eef8fd18f32b131bc5c9c62f568bdabc66621",
+        "70cd6d2880c61f08d032406e3f7246252eab5d00549ce56203ae0bcf53af3049",
       );
 
       const { inline } = builder.buildPoolDatum({
@@ -208,7 +212,7 @@ describe("DatumBuilderV4", () => {
       });
 
       expect(inline).toEqual(
-        "d8799f9f9fd8799f42aaaa41aaff1903e8ff9fd8799f42bbbb41bbff1903e8ffff1903e8001903e844deadbeef9fd8799f1864d87a809f581c11111111111111111111111111111111111111111111111111111111581c22222222222222222222222222222222222222222222222222222222581c33333333333333333333333333333333333333333333333333333333ffffff9f9f581c1111111111111111111111111111111111111111111111111111111158201000fdabb5fe420325e8c9bf815eef8fd18f32b131bc5c9c62f568bdabc66621ff9f581c2222222222222222222222222222222222222222222222222222222244aabbccddff9f581c333333333333333333333333333333333333333333333333333333334180ffff1a004c4b40d87980ff",
+        "d8799f9f9fd8799f42aaaa41aaff1903e8ff9fd8799f42bbbb41bbff1903e8ffff1903e8001903e844deadbeef9fd8799f1864d87a809f581c11111111111111111111111111111111111111111111111111111111581c22222222222222222222222222222222222222222222222222222222581c33333333333333333333333333333333333333333333333333333333ffffff9f9f581c11111111111111111111111111111111111111111111111111111111582070cd6d2880c61f08d032406e3f7246252eab5d00549ce56203ae0bcf53af3049ff9f581c2222222222222222222222222222222222222222222222222222222244aabbccddff9f581c333333333333333333333333333333333333333333333333333333334180ffff1a004c4b40d87980ff",
       );
     });
   });

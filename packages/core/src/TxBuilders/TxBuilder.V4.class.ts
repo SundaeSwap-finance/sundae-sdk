@@ -1492,14 +1492,8 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
 
     // The on-chain PoolConfig (for this curve) dictates the pool datum's
     // actions exactly, and publishes each module's Create config.
-    const {
-      poolValidator,
-      actions,
-      settingsTxIn,
-      minSurplus,
-      moduleConfigs,
-      moduleParamHashes,
-    } = await this.resolvePoolConfig(curveScript.hash, oracleHash);
+    const { poolValidator, actions, settingsTxIn, minSurplus, moduleConfigs } =
+      await this.resolvePoolConfig(curveScript.hash, oracleHash);
     if (poolValidator !== poolScript.hash) {
       throw new Error(
         `mintPool: settings pool_validator (${poolValidator}) does not match ` +
@@ -1640,8 +1634,11 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
           }).inline,
         ),
       );
-      curveCreateRedeemer =
-        DatumBuilderV4.buildModuleCreateRedeemer(curveConfig);
+      // ConstantSumRedeemer.Create = [initial_state, pool_output_index].
+      curveCreateRedeemer = DatumBuilderV4.buildModuleCreateRedeemer(
+        curveConfig,
+        [0n],
+      );
     } else {
       // V12: a concentrated-liquidity pool's total_lp IS its ladder counter.
       const cl = clCreate!;
@@ -1838,15 +1835,13 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
 
     // Module Create withdrawals (validate initial module_state commitments) —
     // one per module, with its Create config (or nullary for config-less ones).
-    // A module that has an entry in the PoolConfig's module_params reads the
-    // PoolConfig node at Create, so its redeemer names the pool output and the
-    // settings reference input after the config. fee_split also names the
-    // Approved Stake List reference input; the chain reads it only for a
-    // protocol share below the high floor, which this builder does not
-    // support, so it is 0.
+    // fee_split and governance read the PoolConfig node at Create, so their
+    // redeemers name the pool output and the settings reference input after
+    // the config. fee_split also names the Approved Stake List reference
+    // input; the chain reads it only for a protocol share below the high
+    // floor, which this builder does not support, so it is 0.
     const poolOutputIndex = 0n;
-    const createIndexes = (hash: string, title: string): bigint[] => {
-      if (!moduleParamHashes.has(hash)) return [];
+    const createIndexes = (title: string): bigint[] => {
       if (title.startsWith("fee_split.")) {
         return [poolOutputIndex, BigInt(settingsRefIndex), 0n];
       }
@@ -1869,7 +1864,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
           ? curveCreateRedeemer
           : DatumBuilderV4.buildModuleCreateRedeemer(
               config ?? undefined,
-              createIndexes(hash, title),
+              createIndexes(title),
             ),
       );
     }
@@ -1899,8 +1894,6 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
     minSurplus: bigint;
     /** Per-module Create config (CBOR, or `null` for config-less modules), keyed by module hash. */
     moduleConfigs: Record<string, string | null> | undefined;
-    /** The modules the PoolConfig publishes Create-time params for (`module_params`). */
-    moduleParamHashes: Set<string>;
   }> {
     const settings = await this.getSettings();
     if (oracleHash === undefined && this.oracleModuleHash === undefined) {
@@ -1953,7 +1946,6 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
           settingsTxIn: entry.txIn,
           minSurplus: config.min_surplus,
           moduleConfigs,
-          moduleParamHashes: new Set(config.module_params.map(([h]) => h)),
         };
       }
     }

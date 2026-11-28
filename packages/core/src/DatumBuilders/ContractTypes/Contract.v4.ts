@@ -149,7 +149,8 @@ const Contracts = Type.Module({
     ),
     fee: Type.Ref("Rational"),
     bounty_k: Type.Ref("Rational"),
-    waive_fee_on_claim: Type.Ref("Bool"),
+    /** Fee on the swap part of a tag-5 claim step, in place of `fee`; 0 ≤ balance_fee ≤ fee. */
+    balance_fee: Type.Ref("Rational"),
   }, { ctor: 0n }),
   FeeSplitConfig: Type.Object({
     protocol_share: Type.Ref("Rational"),
