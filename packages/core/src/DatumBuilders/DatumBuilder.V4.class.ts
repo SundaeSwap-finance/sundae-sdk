@@ -348,7 +348,8 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
   /**
    * Builds a `ConstantSumConfig` — the config for a constant-sum pool module.
    * `prices` are the per-asset weights; `fee`/`bountyK` are `Rational`
-   * fractions; `waiveFeeOnClaim` toggles the tag-claim bounty fee waiver.
+   * fractions; `waiveFeeOnClaim` sets the config's `balance_fee`, the fee
+   * rate on a tag-5 claim step's swap: 0 when on, `fee` when off.
    */
   public buildConstantSumConfigDatum({
     prices,
@@ -365,7 +366,9 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
       prices,
       fee,
       bounty_k: bountyK,
-      waive_fee_on_claim: waiveFeeOnClaim,
+      // On chain the waiver is a rate: 0 waives the fee on a claim step's
+      // swap, `fee` charges it in full.
+      balance_fee: waiveFeeOnClaim ? { num: 0n, den: 1n } : fee,
     };
     const data = serialize(V4Types.ConstantSumConfig, config);
 
@@ -595,10 +598,20 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
    * to validate each module's initial `module_state` commitment. Pass the
    * module's config `PlutusData`, or omit it for a config-less module (e.g.
    * fairness, whose `Create` is the nullary `Constr 0 []`).
+   *
+   * A module whose `Create` reads the PoolConfig node carries index fields
+   * after the config; pass them as `indexes`, in the module's field order:
+   * fee_split is `[pool_output_index, settings_ref_index,
+   * stake_list_ref_index]`, governance is `[pool_output_index,
+   * settings_ref_index]`.
    */
-  static buildModuleCreateRedeemer(config?: Core.PlutusData): Core.PlutusData {
+  static buildModuleCreateRedeemer(
+    config?: Core.PlutusData,
+    indexes: bigint[] = [],
+  ): Core.PlutusData {
     const fields = new Core.PlutusList();
     if (config) fields.add(config);
+    for (const index of indexes) fields.add(Core.PlutusData.newInteger(index));
     return Core.PlutusData.newConstrPlutusData(
       new Core.ConstrPlutusData(0n, fields),
     );

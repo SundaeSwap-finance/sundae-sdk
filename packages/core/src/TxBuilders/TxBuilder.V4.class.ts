@@ -1634,8 +1634,11 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
           }).inline,
         ),
       );
-      curveCreateRedeemer =
-        DatumBuilderV4.buildModuleCreateRedeemer(curveConfig);
+      // ConstantSumRedeemer.Create = [initial_state, pool_output_index].
+      curveCreateRedeemer = DatumBuilderV4.buildModuleCreateRedeemer(
+        curveConfig,
+        [0n],
+      );
     } else {
       // V12: a concentrated-liquidity pool's total_lp IS its ladder counter.
       const cl = clCreate!;
@@ -1731,7 +1734,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
               `${validator.title} (${ref.txIn.hash}#${ref.txIn.index}).`,
           );
         }
-        return { hash, config, refUtxo };
+        return { hash, config, refUtxo, title: validator.title };
       }),
     );
 
@@ -1815,6 +1818,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
         nftName,
         lpName,
         premintedLp,
+        minSurplus,
       ),
       Core.PlutusData.fromCbor(Core.HexBlob(poolDatumInline)),
     );
@@ -1831,7 +1835,22 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
 
     // Module Create withdrawals (validate initial module_state commitments) —
     // one per module, with its Create config (or nullary for config-less ones).
-    for (const { hash, config } of moduleInfo) {
+    // fee_split and governance read the PoolConfig node at Create, so their
+    // redeemers name the pool output and the settings reference input after
+    // the config. fee_split also names the Approved Stake List reference
+    // input; the chain reads it only for a protocol share below the high
+    // floor, which this builder does not support, so it is 0.
+    const poolOutputIndex = 0n;
+    const createIndexes = (title: string): bigint[] => {
+      if (title.startsWith("fee_split.")) {
+        return [poolOutputIndex, BigInt(settingsRefIndex), 0n];
+      }
+      if (title.startsWith("governance.")) {
+        return [poolOutputIndex, BigInt(settingsRefIndex)];
+      }
+      return [];
+    };
+    for (const { hash, config, title } of moduleInfo) {
       tx.addWithdrawal(
         Core.RewardAccount.fromCredential(
           {
@@ -1843,7 +1862,10 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
         0n,
         hash === curveScript.hash
           ? curveCreateRedeemer
-          : DatumBuilderV4.buildModuleCreateRedeemer(config ?? undefined),
+          : DatumBuilderV4.buildModuleCreateRedeemer(
+              config ?? undefined,
+              createIndexes(title),
+            ),
       );
     }
 
@@ -1963,8 +1985,10 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
 
   /**
    * The pool output's value: the reserve assets (ADA folded into lovelace), the
-   * pool NFT, and the preminted LP buffer. Token-only pools get a fixed min-ADA
-   * overhead; a pool holding ADA uses the ADA reserve as its lovelace.
+   * pool NFT, and the preminted LP buffer. On top of any ADA reserve the
+   * output holds the lovelace surplus that pool_mint's CreatePool requires
+   * (`PoolConfig.min_surplus`, ADR-0012), and never less than the fixed
+   * min-ADA overhead of a token-only pool.
    */
   private buildPoolValue(
     assets: AssetAmount<IAssetAmountMetadata>[],
@@ -1972,6 +1996,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
     nftName: string,
     lpName: string,
     premintedLp: bigint,
+    minSurplus: bigint = 0n,
   ): Core.Value {
     let lovelace = 0n;
     const multiasset: Array<[string, bigint]> = [];
@@ -1982,7 +2007,11 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
         multiasset.push([a.metadata.assetId.replace(".", ""), a.amount]);
       }
     }
-    if (lovelace === 0n) lovelace = POOL_MIN_ADA;
+    if (lovelace === 0n && minSurplus < POOL_MIN_ADA) {
+      lovelace = POOL_MIN_ADA;
+    } else {
+      lovelace += minSurplus;
+    }
     return makeValue(
       lovelace,
       [poolMintHash + nftName, 1n],
