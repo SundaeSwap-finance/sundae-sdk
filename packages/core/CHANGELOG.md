@@ -1,5 +1,23 @@
 # Change Log
 
+## 3.6.1
+
+### Patch Changes
+
+- 5962775: `mintPool` (v4) builds a constant-sum creation the deployed module accepts.
+  `ConstantSumConfig`'s fourth field is `balance_fee: Rational`, not a
+  `waive_fee_on_claim` flag: `waiveFeeOnClaim` now writes 0 when on and the
+  pool fee when off. The constant-sum Create redeemer carries the pool output
+  index after the config. The index fields of the fee_split and governance
+  Create redeemers no longer depend on the PoolConfig's `module_params`: they
+  are part of the on-chain types.
+- 5a938b0: `mintPool` (v4) builds a creation the audited modules accept. The Create
+  redeemers of fee_split and governance carry the pool output index and the
+  settings reference index (fee_split also the stake list reference index) when
+  the PoolConfig has `module_params` for the module. The pool output holds the
+  PoolConfig's `min_surplus` in lovelace on top of any ADA reserve; without it
+  pool_mint rejects CreatePool.
+
 ## 3.6.0
 
 ### Minor Changes
