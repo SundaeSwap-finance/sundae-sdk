@@ -368,3 +368,34 @@ describe("DatumBuilderV4", () => {
     });
   });
 });
+
+describe("buildModuleCreateRedeemer()", () => {
+  // The Create redeemers of preview pool 489dbf42… (tx a9a96959…).
+  it("writes fee_split's index fields after the config", () => {
+    const config = Core.PlutusData.fromCbor(
+      Core.HexBlob("d8799fd8799f0102ffff"),
+    );
+    expect(
+      DatumBuilderV4.buildModuleCreateRedeemer(config, [0n, 1n, 0n]).toCbor(),
+    ).toEqual("d8799fd8799fd8799f0102ffff000100ff");
+  });
+
+  it("writes governance's index fields after the config", () => {
+    const config = Core.PlutusData.fromCbor(
+      Core.HexBlob("d8799f19ea60d87a80ff"),
+    );
+    expect(
+      DatumBuilderV4.buildModuleCreateRedeemer(config, [0n, 1n]).toCbor(),
+    ).toEqual("d8799fd8799f19ea60d87a80ff0001ff");
+  });
+
+  it("keeps the one-field and the nullary forms", () => {
+    const config = Core.PlutusData.fromCbor(Core.HexBlob("d8799f00ff"));
+    expect(DatumBuilderV4.buildModuleCreateRedeemer(config).toCbor()).toEqual(
+      "d8799fd8799f00ffff",
+    );
+    expect(DatumBuilderV4.buildModuleCreateRedeemer().toCbor()).toEqual(
+      "d87980",
+    );
+  });
+});

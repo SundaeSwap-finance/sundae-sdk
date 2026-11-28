@@ -595,10 +595,20 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
    * to validate each module's initial `module_state` commitment. Pass the
    * module's config `PlutusData`, or omit it for a config-less module (e.g.
    * fairness, whose `Create` is the nullary `Constr 0 []`).
+   *
+   * A module whose `Create` reads the PoolConfig node carries index fields
+   * after the config; pass them as `indexes`, in the module's field order:
+   * fee_split is `[pool_output_index, settings_ref_index,
+   * stake_list_ref_index]`, governance is `[pool_output_index,
+   * settings_ref_index]`.
    */
-  static buildModuleCreateRedeemer(config?: Core.PlutusData): Core.PlutusData {
+  static buildModuleCreateRedeemer(
+    config?: Core.PlutusData,
+    indexes: bigint[] = [],
+  ): Core.PlutusData {
     const fields = new Core.PlutusList();
     if (config) fields.add(config);
+    for (const index of indexes) fields.add(Core.PlutusData.newInteger(index));
     return Core.PlutusData.newConstrPlutusData(
       new Core.ConstrPlutusData(0n, fields),
     );
