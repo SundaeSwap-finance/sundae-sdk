@@ -386,6 +386,7 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
    *   index: List<[ca, cb]>,       -- the ladder index, derived from the bands
    *   closing: Rational,
    *   weight_total: Int,
+   *   ext: Data,                   -- reserved; Create accepts only Void
    * ]
    * ```
    *
@@ -425,6 +426,10 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
       index,
       closing: { num: ladder.closing.num, den: ladder.closing.den },
       weight_total: ladder.weightTotal,
+      // Void, which Aiken encodes as Constr 0 [].
+      ext: Core.PlutusData.newConstrPlutusData(
+        new Core.ConstrPlutusData(0n, new Core.PlutusList()),
+      ),
     };
     const data = serialize(V4Types.ConcentratedLiquidityConfig, config);
     return { hash: data.hash(), inline: data.toCbor(), schema: config };
