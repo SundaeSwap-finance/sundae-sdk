@@ -7,12 +7,14 @@ import { V4Types } from "../../ContractTypes/index.js";
 import { DatumBuilderV4 } from "../../DatumBuilder.V4.class.js";
 
 /**
- * The concentrated-liquidity module's Create redeemer of preview pool 17eb2dd0… (tx
- * e250fcb9…, 2026-10-06): a 12-band MINT/MNGO ladder whose sqrt-price edges
- * are scaled by the pair's decimals and start above 2^63, launched in band
- * 6. The chain accepted it, so its index is the one the chain pins.
+ * The concentrated-liquidity module's Create redeemer of preview pool
+ * 489dbf42… (tx a9a96959…, 2026-11-27): an 8-band ladder from 0.95 to 1.05,
+ * launched in band 3. It is the first pool created under the audited module
+ * (sundae-v4 115f19d), whose config has five fields: the fifth, `ext`, is
+ * Void. The chain accepted it, so its index and its shape are the ones the
+ * chain pins. A redeemer of the four-field form does not decode on chain.
  */
-const PREVIEW_CREATE_HEX = "d8799fd8799f9fd8799fd8799f1ba4dc15d6795f50001ba688906bd8b00000ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba52324a42d8660001ba688906bd8b00000ff0200d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba56a3371e1ad70001ba688906bd8b00000ff0500d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba5b1423f95d480001ba688906bd8b00000ff0b00d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba5f8510d49fb90001ba688906bd8b00000ff1600d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba63f5fdafe22a0001ba688906bd8b00000ff181f00d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba6866ea8b249b0001ba688906bd8b00000ff181f00d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba6cd7d766670c0001ba688906bd8b00000ff1600d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba7148c441a97d0001ba688906bd8b00000ff0b00d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba75b9b11cebee0001ba688906bd8b00000ff0500d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba7a2a9df82e5f0001ba688906bd8b00000ff0200d8799f031903e8ffd8799f031903e8ffffd8799fd8799f1ba7e9b8ad370d00001ba688906bd8b00000ff0100d8799f031903e8ffd8799f031903e8ffffff9f9f1b006c7941856de29600ff9f1b006aeef15c9ad2051b0000c230c1510f17ff9f1b0067187679fc828a1b0002469243f32d44ff9f1b005eae3c86a19dc51b000611860a8878b3ff9f1b004de82bad81b3e51b000e699e59041ea6ff9f1b0036599cd55495421b001f19cef5fb6a8bff9f1b001edf2003f54c641b00369db65ecc3e36ff9f1b000e43ca502efac91b004e219dc79d11e1ff9f1b0005fd2c852879691b005ed1ce64945dc6ff9f1b00023d5b04fe0a891b006729e6b31003b9ff9f1b0000beb28fd787da1b006af4da79a54f28ff9f001b006c793bfc476d55ffffd8799f1ba830c77aeb3410001ba688906bd8b00000ff1890ff0006ff";
+const PREVIEW_CREATE_HEX = "d8799fd8799f9fd8799fd8799f1314ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f184d1850ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f18271828ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f184f1850ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f0101ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f18511850ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f18291828ff0100d8799f031903e8ffd8799f031903e8ffffd8799fd8799f18531850ff0100d8799f031903e8ffd8799f031903e8ffffff9f9f1b02c5439a0b150e6c00ff9f1b025825825825825b1b0066666666666667ff9f1b01edca9bda5930ed1b00ccccccccccccceff9f1b01861861861861881b0133333333333335ff9f1b0120f59d92bcba061b019999999999999cff9f1b00be4a55093799b91b0200000000000003ff9f1b005dffb4cd08f5931b026666666666666aff9f001b02ccccccccccccd1ffffd8799f1514ff08d87980ff0003ff";
 
 describe("DatumBuilderV4 concentrated liquidity", () => {
   const builder = new DatumBuilderV4("preview");
@@ -22,10 +24,12 @@ describe("DatumBuilderV4 concentrated liquidity", () => {
       V4Types.ConcentratedLiquidityCreate,
       Core.PlutusData.fromCbor(Core.HexBlob(PREVIEW_CREATE_HEX)),
     );
-    expect(parsed.initial_band).toEqual(6n);
+    expect(parsed.initial_band).toEqual(3n);
     expect(parsed.pool_output_index).toEqual(0n);
-    expect(parsed.initial_state.bands.length).toEqual(12);
-    expect(parsed.initial_state.index.length).toEqual(12);
+    expect(parsed.initial_state.bands.length).toEqual(8);
+    expect(parsed.initial_state.index.length).toEqual(8);
+    // The fifth field is Void: Constr 0 [].
+    expect(parsed.initial_state.ext.toCbor()).toEqual("d87980");
 
     const ladder: ConcentratedLiquidityPool.TLadder = {
       bands: parsed.initial_state.bands.map((b) => ({
@@ -41,14 +45,14 @@ describe("DatumBuilderV4 concentrated liquidity", () => {
       },
       weightTotal: parsed.initial_state.weight_total,
     };
-    expect(ladder.bands[0]!.start.num).toEqual(11879393928000000000n);
+    expect(ladder.bands[0]!.start.num).toEqual(19n);
 
     // The index is derived, never copied: the rebuilt redeemer must be the
     // chain's bytes, so a wrong coefficient would show as a different hash.
     const rebuilt = builder.buildConcentratedLiquidityCreateRedeemer({
       ladder,
       poolOutputIndex: 0n,
-      initialBand: 6n,
+      initialBand: 3n,
     });
     expect(rebuilt.inline).toEqual(PREVIEW_CREATE_HEX);
 

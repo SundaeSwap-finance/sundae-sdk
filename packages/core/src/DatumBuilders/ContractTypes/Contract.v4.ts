@@ -169,6 +169,10 @@ const Contracts = Type.Module({
     index: Type.Array(Type.Unsafe<PlutusData>(Type.Any())),
     closing: Type.Ref("Rational"),
     weight_total: Type.BigInt(),
+    // Reserved for a later version of the module. The audited module
+    // (sundae-v4 115f19d) has this fifth field and its Create accepts only
+    // Void here. A config without it does not decode on chain.
+    ext: Type.Unsafe<PlutusData>(Type.Any()),
   }, { ctor: 0n }),
   ConcentratedLiquidityCreate: Type.Object({
     initial_state: Type.Ref("ConcentratedLiquidityConfig"),
