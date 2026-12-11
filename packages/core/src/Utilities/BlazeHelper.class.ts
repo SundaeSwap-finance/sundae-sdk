@@ -52,6 +52,29 @@ export class BlazeHelper {
   }
 
   /**
+   * Returns the stake credential of a bech32 stake (reward) address.
+   *
+   * @param {string} stakeAddress A bech32 stake address, e.g. `stake1...`.
+   * @param {number} networkId The network the address must be on.
+   * @returns {Core.Credential} The key or script credential of the address.
+   * @throws If the address is on another network, or is not a stake address.
+   */
+  static getStakeCredential(
+    stakeAddress: string,
+    networkId: number,
+  ): Core.Credential {
+    const address = Core.Address.fromBech32(stakeAddress.trim());
+    if (address.getNetworkId() !== networkId) {
+      throw new Error(`Stake address ${stakeAddress} is on another network.`);
+    }
+    const reward = address.asReward();
+    if (!reward) {
+      throw new Error(`${stakeAddress} is not a stake address.`);
+    }
+    return Core.Credential.fromCore(reward.getPaymentCredential());
+  }
+
+  /**
    * Helper method to determine address type.
    *
    * @param {Core.AddressType} type The address type.
