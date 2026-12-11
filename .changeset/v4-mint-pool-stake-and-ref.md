@@ -11,3 +11,8 @@ so the choice is permanent.
 `ownerAddress` when it is omitted. It no longer sends it to the pool address: a
 pool spend requires a datum, so a reference token there could never move, and
 Destroy, which burns it, could never run. A pool address is refused.
+A stake address is refused too: it cannot hold an output. The reference output
+carries an inline Void datum, so a Plutus V1/V2 script address can spend it.
+
+`SundaeUtils.getStakeCredential` returns the stake credential of a bech32 stake
+address.
