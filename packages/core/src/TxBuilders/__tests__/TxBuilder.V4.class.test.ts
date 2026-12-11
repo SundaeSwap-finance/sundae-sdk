@@ -1173,9 +1173,13 @@ describe("TxBuilderV4", () => {
         const body = (
           composed.tx as unknown as { body: Core.TransactionBody }
         ).body;
+        // The pool output is the one that carries the pool datum; the
+        // reference output carries a Void datum.
         const poolOutputs = body
           .outputs()
-          .filter((o) => o.datum()?.asInlineData() !== undefined);
+          .filter(
+            (o) => o.datum()?.asInlineData()?.toCbor() === composed.datum,
+          );
         expect(poolOutputs.length).toEqual(1);
         const units = [
           ...(poolOutputs[0]!.amount().multiasset()?.keys() ?? []),
@@ -1218,9 +1222,9 @@ describe("TxBuilderV4", () => {
         (
           composed.tx as unknown as { body: Core.TransactionBody }
         ).body.outputs();
-      const poolOutputOf = (composed: { tx: unknown }) =>
+      const poolOutputOf = (composed: { tx: unknown; datum?: unknown }) =>
         outputsOf(composed).find(
-          (o) => o.datum()?.asInlineData() !== undefined,
+          (o) => o.datum()?.asInlineData()?.toCbor() === composed.datum,
         )!;
       const refOutputOf = (composed: { tx: unknown }) =>
         outputsOf(composed).find((o) =>
@@ -1281,6 +1285,21 @@ describe("TxBuilderV4", () => {
               "stake_test17rphkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gtcljw6kf",
           }),
         ).rejects.toThrow("on another network");
+      });
+
+      it("gives the reference output an inline Void datum", async () => {
+        wireMints();
+        const ref = refOutputOf(
+          await builder.mintPool({ ...clArgs, referenceTokenAddress: REF }),
+        );
+        expect(ref.datum()?.asInlineData()?.toCbor()).toEqual("d87980");
+      });
+
+      it("refuses a stake address for the reference token", async () => {
+        wireMints();
+        await expect(
+          builder.mintPool({ ...clArgs, referenceTokenAddress: STAKE }),
+        ).rejects.toThrow("is a stake address");
       });
 
       it("refuses a pool address for the reference token", async () => {
