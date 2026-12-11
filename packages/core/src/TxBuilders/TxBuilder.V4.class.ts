@@ -1,5 +1,5 @@
 import { ConcentratedLiquidityPool } from "@sundaeswap/math";
-import { parse } from "@blaze-cardano/data";
+import { parse, Void } from "@blaze-cardano/data";
 import { Blaze, Core, makeValue, Provider, Wallet } from "@blaze-cardano/sdk";
 import { AssetAmount, IAssetAmountMetadata } from "@sundaeswap/asset";
 
@@ -332,6 +332,21 @@ export interface IMintPoolV4Args {
   curve: TPoolCurveV4;
   /** The pool creator (bech32) — funds the seed UTxO and receives the circulating LP. */
   ownerAddress: string;
+  /**
+   * A bech32 stake address. The pool address carries its credential, so the
+   * pool's ADA delegates through it. Omitted, the pool address has no stake
+   * credential and its ADA is never delegated. Only the pool address can say
+   * this, and a pool's address never changes, so the choice is permanent.
+   */
+  poolStakeAddress?: string;
+  /**
+   * A bech32 address for the CIP-68 reference (`100`) token. Defaults to
+   * `ownerAddress`. Never a pool address or a stake address. A pool spend
+   * requires the pool's own datum, so a token there could never move, and
+   * Destroy, which burns it, could never run. The output carries an inline
+   * Void datum, so a script address works if its script accepts that datum.
+   */
+  referenceTokenAddress?: string;
   /**
    * Override the initial circulating LP supply (also the preminted buffer). When
    * omitted it is computed per curve — for constant-sum, `Σ price_i·reserve_i`.
@@ -1426,6 +1441,43 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
   }
 
   /**
+   * The address for a new pool's reference token. Refuses an address on
+   * another network, a stake (reward) address, which cannot hold an output,
+   * and any address whose payment credential is the pool script.
+   */
+  static referenceTokenAddressOf(
+    bech32: string,
+    networkId: number,
+    poolScriptHash: string,
+  ): Core.Address {
+    const address = Core.Address.fromBech32(bech32.trim());
+    if (address.getNetworkId() !== networkId) {
+      throw new Error(
+        `mintPool: referenceTokenAddress ${bech32} is on another network.`,
+      );
+    }
+    if (address.asReward()) {
+      throw new Error(
+        `mintPool: referenceTokenAddress ${bech32} is a stake address; ` +
+          "a stake address cannot hold an output.",
+      );
+    }
+    const payment = address.getProps().paymentPart;
+    if (!payment) {
+      throw new Error(
+        `mintPool: referenceTokenAddress ${bech32} has no payment credential.`,
+      );
+    }
+    if (payment.hash === poolScriptHash) {
+      throw new Error(
+        "mintPool: referenceTokenAddress is a pool address; the reference " +
+          "token could never move from it.",
+      );
+    }
+    return address;
+  }
+
+  /**
    * Creates (mints) a new v4 pool. Consumes a seed UTxO from the creator to
    * derive the pool `identifier`, mints the CIP-68 `100`/`222`/`333` tokens, and
    * writes the pool UTxO (reserves + NFT + the preminted LP buffer) with a
@@ -1802,13 +1854,17 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
 
     for (const r of allRefs) tx.addReferenceInput(r);
 
-    // Pool output: reserves + NFT + preminted LP, at the pool script address.
-    const poolAddr = Core.addressFromCredential(
+    // Pool output: reserves + NFT + preminted LP, at the pool script address,
+    // with the stake credential the caller names.
+    const poolAddr = Core.addressFromCredentials(
       networkId,
       Core.Credential.fromCore({
         hash: Core.Hash28ByteBase16(poolScript.hash),
         type: Core.CredentialType.ScriptHash,
       }),
+      args.poolStakeAddress
+        ? SundaeUtils.getStakeCredential(args.poolStakeAddress, networkId)
+        : undefined,
     );
     tx.lockAssets(
       poolAddr,
@@ -1823,13 +1879,20 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
       Core.PlutusData.fromCbor(Core.HexBlob(poolDatumInline)),
     );
 
-    // CIP-68 reference output: the 100 token parked at the pool address.
-    tx.addOutput(
-      new Core.TransactionOutput(
-        poolAddr,
-        makeValue(POOL_REF_MIN_ADA, [poolMintScript.hash + refName, 1n]),
+    // CIP-68 reference output: the 100 token goes to an address that can
+    // spend it (see referenceTokenAddress), never to the pool's. It carries
+    // an inline Void datum, so a Plutus V1/V2 script address can also spend
+    // it: those scripts cannot spend an output that has no datum.
+    const refOutput = new Core.TransactionOutput(
+      TxBuilderV4.referenceTokenAddressOf(
+        args.referenceTokenAddress ?? args.ownerAddress,
+        networkId,
+        poolScript.hash,
       ),
+      makeValue(POOL_REF_MIN_ADA, [poolMintScript.hash + refName, 1n]),
     );
+    refOutput.setDatum(Core.Datum.newInlineData(Void()));
+    tx.addOutput(refOutput);
 
     // The circulating LP (333) lands in the creator's change automatically.
 

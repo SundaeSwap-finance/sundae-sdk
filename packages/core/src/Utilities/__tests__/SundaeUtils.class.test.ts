@@ -1,3 +1,4 @@
+import { Core } from "@blaze-cardano/sdk";
 import { AssetAmount } from "@sundaeswap/asset";
 import { ConstantSumPool } from "@sundaeswap/math";
 import { describe, expect, it, spyOn } from "bun:test";
@@ -53,6 +54,37 @@ const mockedProtocols: ISundaeProtocolParams[] = [
 ];
 
 describe("SundaeUtils class", () => {
+  describe("getStakeCredential", () => {
+    it("returns the script credential of a mainnet stake address", () => {
+      const credential = SundaeUtils.getStakeCredential(
+        "stake179penqfa4kgmk799avtuyml4ppftcawnlfakaxhgwgevesggrke2g",
+        1,
+      );
+      expect(credential.toCore().type).toEqual(Core.CredentialType.ScriptHash);
+      expect(credential.toCore().hash).toEqual(
+        "4399813dad91bb78a5eb17c26ff50852bc75d3fa7b6e9ae87232ccc1",
+      );
+    });
+
+    it("refuses a stake address on another network", () => {
+      expect(() =>
+        SundaeUtils.getStakeCredential(
+          "stake179penqfa4kgmk799avtuyml4ppftcawnlfakaxhgwgevesggrke2g",
+          0,
+        ),
+      ).toThrow("on another network");
+    });
+
+    it("refuses an address that is not a stake address", () => {
+      expect(() =>
+        SundaeUtils.getStakeCredential(
+          "addr1q9nh34ra6rm5wc8nsjseekknvxy6dv0neyqu7n5z7ayr6wcp8plfds3j3vct3gwp287u4wk4jtr4632d2gmdm96gp4jqe0354u",
+          1,
+        ),
+      ).toThrow("is not a stake address");
+    });
+  });
+
   it("getMinReceivableFromSlippage", () => {
     const resultA = SundaeUtils.getMinReceivableFromSlippage(
       PREVIEW_DATA.pools.v1,
