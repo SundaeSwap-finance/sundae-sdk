@@ -1190,6 +1190,111 @@ describe("TxBuilderV4", () => {
       },
     );
 
+    describe("pool stake credential and reference token", () => {
+      const ladder = () =>
+        ConcentratedLiquidityPool.uniformLadder(
+          4,
+          { num: 95n, den: 100n },
+          { num: 105n, den: 100n },
+          { num: 3n, den: 1000n },
+        );
+      const clArgs = {
+        assets: [TOKEN, TOKEN_B],
+        curve: {
+          kind: "concentratedLiquidity" as const,
+          ladder: ladder(),
+          launchSqrtPrice: { num: 1n, den: 1n },
+        },
+        ownerAddress: OWNER,
+      };
+      // The v3 pools' stake address on mainnet: a script credential.
+      const STAKE =
+        "stake179penqfa4kgmk799avtuyml4ppftcawnlfakaxhgwgevesggrke2g";
+      const STAKE_HASH =
+        "4399813dad91bb78a5eb17c26ff50852bc75d3fa7b6e9ae87232ccc1";
+      const REF =
+        "addr1q9nh34ra6rm5wc8nsjseekknvxy6dv0neyqu7n5z7ayr6wcp8plfds3j3vct3gwp287u4wk4jtr4632d2gmdm96gp4jqe0354u";
+      const outputsOf = (composed: { tx: unknown }) =>
+        (
+          composed.tx as unknown as { body: Core.TransactionBody }
+        ).body.outputs();
+      const poolOutputOf = (composed: { tx: unknown }) =>
+        outputsOf(composed).find(
+          (o) => o.datum()?.asInlineData() !== undefined,
+        )!;
+      const refOutputOf = (composed: { tx: unknown }) =>
+        outputsOf(composed).find((o) =>
+          [...(o.amount().multiasset()?.keys() ?? [])].some((unit) =>
+            String(unit).startsWith(POOL_MINT_HASH + "000643b0"),
+          ),
+        )!;
+
+      it("gives the pool address the stake credential it is asked for", async () => {
+        wireMints();
+        const composed = await builder.mintPool({
+          ...clArgs,
+          poolStakeAddress: STAKE,
+        });
+        const stake = poolOutputOf(composed)
+          .address()
+          .getProps().delegationPart;
+        expect(stake?.type).toEqual(Core.CredentialType.ScriptHash);
+        expect(stake?.hash).toEqual(STAKE_HASH);
+      });
+
+      it("leaves the pool address without a stake credential when none is asked for", async () => {
+        wireMints();
+        const composed = await builder.mintPool(clArgs);
+        expect(
+          poolOutputOf(composed).address().getProps().delegationPart,
+        ).toBeUndefined();
+      });
+
+      it("sends the reference token to the creator by default, never to the pool", async () => {
+        wireMints();
+        const composed = await builder.mintPool(clArgs);
+        const ref = refOutputOf(composed);
+        expect(ref.address().toBech32()).toEqual(OWNER);
+        expect(ref.address().toBech32()).not.toEqual(
+          poolOutputOf(composed).address().toBech32(),
+        );
+      });
+
+      it("sends the reference token to the address it is asked for", async () => {
+        wireMints();
+        const composed = await builder.mintPool({
+          ...clArgs,
+          referenceTokenAddress: REF,
+        });
+        expect(refOutputOf(composed).address().toBech32()).toEqual(REF);
+      });
+
+      it("refuses a stake address that is not one, or is on another network", async () => {
+        wireMints();
+        await expect(
+          builder.mintPool({ ...clArgs, poolStakeAddress: OWNER }),
+        ).rejects.toThrow("is not a stake address");
+        await expect(
+          builder.mintPool({
+            ...clArgs,
+            poolStakeAddress:
+              "stake_test17rphkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gtcljw6kf",
+          }),
+        ).rejects.toThrow("on another network");
+      });
+
+      it("refuses a pool address for the reference token", async () => {
+        wireMints();
+        const pool = poolOutputOf(await builder.mintPool(clArgs))
+          .address()
+          .toBech32();
+        wireMints();
+        await expect(
+          builder.mintPool({ ...clArgs, referenceTokenAddress: pool }),
+        ).rejects.toThrow("is a pool address");
+      });
+    });
+
     it("refuses a concentrated-liquidity launch price outside the ladder", async () => {
       const ladder = ConcentratedLiquidityPool.uniformLadder(
         4,

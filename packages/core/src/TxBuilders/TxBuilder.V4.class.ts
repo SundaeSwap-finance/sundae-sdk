@@ -333,6 +333,20 @@ export interface IMintPoolV4Args {
   /** The pool creator (bech32) — funds the seed UTxO and receives the circulating LP. */
   ownerAddress: string;
   /**
+   * A bech32 stake address. The pool address carries its credential, so the
+   * pool's ADA delegates through it. Omitted, the pool address has no stake
+   * credential and its ADA is never delegated. Only the pool address can say
+   * this, and a pool's address never changes, so the choice is permanent.
+   */
+  poolStakeAddress?: string;
+  /**
+   * A bech32 address for the CIP-68 reference (`100`) token. Defaults to
+   * `ownerAddress`. Never a pool address: a pool spend requires a datum, so a
+   * token there could never move, and Destroy, which burns it, could never
+   * run.
+   */
+  referenceTokenAddress?: string;
+  /**
    * Override the initial circulating LP supply (also the preminted buffer). When
    * omitted it is computed per curve — for constant-sum, `Σ price_i·reserve_i`.
    */
@@ -1426,6 +1440,61 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
   }
 
   /**
+   * The stake credential of a bech32 stake address, for a pool address.
+   * Refuses an address on another network, or one that is not a stake
+   * address.
+   */
+  static stakeCredentialOf(
+    stakeAddress: string,
+    networkId: number,
+  ): Core.Credential {
+    const address = Core.Address.fromBech32(stakeAddress.trim());
+    if (address.getNetworkId() !== networkId) {
+      throw new Error(
+        `mintPool: poolStakeAddress ${stakeAddress} is on another network.`,
+      );
+    }
+    const reward = address.asReward();
+    if (!reward) {
+      throw new Error(
+        `mintPool: poolStakeAddress ${stakeAddress} is not a stake address.`,
+      );
+    }
+    return Core.Credential.fromCore(reward.getPaymentCredential());
+  }
+
+  /**
+   * The address for a new pool's reference token. Refuses an address on
+   * another network, and any address whose payment credential is the pool
+   * script.
+   */
+  static referenceTokenAddressOf(
+    bech32: string,
+    networkId: number,
+    poolScriptHash: string,
+  ): Core.Address {
+    const address = Core.Address.fromBech32(bech32.trim());
+    if (address.getNetworkId() !== networkId) {
+      throw new Error(
+        `mintPool: referenceTokenAddress ${bech32} is on another network.`,
+      );
+    }
+    const payment = address.getProps().paymentPart;
+    if (!payment) {
+      throw new Error(
+        `mintPool: referenceTokenAddress ${bech32} has no payment credential.`,
+      );
+    }
+    if (payment.hash === poolScriptHash) {
+      throw new Error(
+        "mintPool: referenceTokenAddress is a pool address; the reference " +
+          "token could never move from it.",
+      );
+    }
+    return address;
+  }
+
+  /**
    * Creates (mints) a new v4 pool. Consumes a seed UTxO from the creator to
    * derive the pool `identifier`, mints the CIP-68 `100`/`222`/`333` tokens, and
    * writes the pool UTxO (reserves + NFT + the preminted LP buffer) with a
@@ -1802,13 +1871,17 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
 
     for (const r of allRefs) tx.addReferenceInput(r);
 
-    // Pool output: reserves + NFT + preminted LP, at the pool script address.
-    const poolAddr = Core.addressFromCredential(
+    // Pool output: reserves + NFT + preminted LP, at the pool script address,
+    // with the stake credential the caller names.
+    const poolAddr = Core.addressFromCredentials(
       networkId,
       Core.Credential.fromCore({
         hash: Core.Hash28ByteBase16(poolScript.hash),
         type: Core.CredentialType.ScriptHash,
       }),
+      args.poolStakeAddress
+        ? TxBuilderV4.stakeCredentialOf(args.poolStakeAddress, networkId)
+        : undefined,
     );
     tx.lockAssets(
       poolAddr,
@@ -1823,10 +1896,15 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
       Core.PlutusData.fromCbor(Core.HexBlob(poolDatumInline)),
     );
 
-    // CIP-68 reference output: the 100 token parked at the pool address.
+    // CIP-68 reference output: the 100 token goes to an address that can
+    // spend it (see referenceTokenAddress), never to the pool's.
     tx.addOutput(
       new Core.TransactionOutput(
-        poolAddr,
+        TxBuilderV4.referenceTokenAddressOf(
+          args.referenceTokenAddress ?? args.ownerAddress,
+          networkId,
+          poolScript.hash,
+        ),
         makeValue(POOL_REF_MIN_ADA, [poolMintScript.hash + refName, 1n]),
       ),
     );
