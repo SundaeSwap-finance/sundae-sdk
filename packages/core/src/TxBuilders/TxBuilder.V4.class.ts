@@ -1863,7 +1863,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
         type: Core.CredentialType.ScriptHash,
       }),
       args.poolStakeAddress
-        ? SundaeUtils.getStakeCredential(args.poolStakeAddress, networkId)
+        ? BlazeHelper.getStakeCredential(args.poolStakeAddress, networkId)
         : undefined,
     );
     tx.lockAssets(
