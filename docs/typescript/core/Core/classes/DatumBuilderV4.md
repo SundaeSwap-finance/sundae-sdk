@@ -44,7 +44,7 @@ CIP-68 asset-name prefixes used by the v4 pool-mint policy.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:549](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L549)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:552](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L552)
 
 ## Methods
 
@@ -171,7 +171,7 @@ every step of the pool's life.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:398](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L398)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:401](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L401)
 
 ***
 
@@ -240,7 +240,7 @@ counter is not a field, it is the pool's `total_lp` (spec V12).
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:444](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L444)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:447](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L447)
 
 ***
 
@@ -250,7 +250,8 @@ counter is not a field, it is the pool's `total_lp` (spec V12).
 
 Builds a `ConstantSumConfig` — the config for a constant-sum pool module.
 `prices` are the per-asset weights; `fee`/`bountyK` are `Rational`
-fractions; `waiveFeeOnClaim` toggles the tag-claim bounty fee waiver.
+fractions; `waiveFeeOnClaim` sets the config's `balance_fee`, the fee
+rate on a tag-5 claim step's swap: 0 when on, `fee` when off.
 
 #### Parameters
 
@@ -275,6 +276,20 @@ fractions; `waiveFeeOnClaim` toggles the tag-claim bounty fee waiver.
 #### Returns
 
 [`TDatumResult`](../type-aliases/TDatumResult.md)\<`object`\>
+
+##### balance\_fee
+
+> **balance\_fee**: `object`
+
+Fee on the swap part of a tag-5 claim step, in place of `fee`; 0 ≤ balance_fee ≤ fee.
+
+##### balance\_fee.den
+
+> **den**: `bigint`
+
+##### balance\_fee.num
+
+> **num**: `bigint`
 
 ##### bounty\_k
 
@@ -304,13 +319,9 @@ fractions; `waiveFeeOnClaim` toggles the tag-claim bounty fee waiver.
 
 > **prices**: `bigint`[]
 
-##### waive\_fee\_on\_claim
-
-> **waive\_fee\_on\_claim**: `boolean`
-
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:353](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L353)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:354](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L354)
 
 ***
 
@@ -371,7 +382,7 @@ every v4 pool. `protocolShare` is the protocol's `Rational` cut of fees.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:494](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L494)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:497](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L497)
 
 ***
 
@@ -398,7 +409,7 @@ governance module, when a pool's settings authorise an upgrade action.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:510](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L510)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:513](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L513)
 
 ***
 
@@ -553,7 +564,7 @@ Lovelace surplus floor pinned from PoolConfig.min_surplus at Create
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:613](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L613)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:655](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L655)
 
 ***
 
@@ -604,7 +615,7 @@ StrategyConstraints = Constr 0 [
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:476](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L476)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:479](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L479)
 
 ***
 
@@ -673,22 +684,20 @@ The pool-mint `CreatePool` redeemer:
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:570](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L570)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:573](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L573)
 
 ***
 
-### buildModuleCreateRedeemer()
+### buildEscapeHatchRedeemer()
 
-> `static` **buildModuleCreateRedeemer**(`config`?): `PlutusData`
+> `static` **buildEscapeHatchRedeemer**(`redeemedLp`): `PlutusData`
 
-A module's `Create` redeemer: `Constr 0 [config]` — used at pool creation
-to validate each module's initial `module_state` commitment. Pass the
-module's config `PlutusData`, or omit it for a config-less module (e.g.
-fairness, whose `Create` is the nullary `Constr 0 []`).
+The pool spend validator's `EscapeHatch` redeemer:
+`Constr 0 [redeemed_lp]` (`PoolRedeemer` constructor 0).
 
 #### Parameters
 
-• **config?**: `PlutusData`
+• **redeemedLp**: `bigint`
 
 #### Returns
 
@@ -696,7 +705,60 @@ fairness, whose `Create` is the nullary `Constr 0 []`).
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:599](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L599)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:600](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L600)
+
+***
+
+### buildMintLpRedeemer()
+
+> `static` **buildMintLpRedeemer**(`poolIdents`): `PlutusData`
+
+The pool-mint `MintLP` redeemer: `Constr 1 [[ident, ..]]`. It authorizes
+minting or burning the LP of each listed pool; each pool's spend
+validator checks the quantity against its own datum.
+
+#### Parameters
+
+• **poolIdents**: `string`[]
+
+#### Returns
+
+`PlutusData`
+
+#### Defined in
+
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:613](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L613)
+
+***
+
+### buildModuleCreateRedeemer()
+
+> `static` **buildModuleCreateRedeemer**(`config`?, `indexes`?): `PlutusData`
+
+A module's `Create` redeemer: `Constr 0 [config]` — used at pool creation
+to validate each module's initial `module_state` commitment. Pass the
+module's config `PlutusData`, or omit it for a config-less module (e.g.
+fairness, whose `Create` is the nullary `Constr 0 []`).
+
+A module whose `Create` reads the PoolConfig node carries index fields
+after the config; pass them as `indexes`, in the module's field order:
+fee_split is `[pool_output_index, settings_ref_index,
+stake_list_ref_index]`, governance is `[pool_output_index,
+settings_ref_index]`.
+
+#### Parameters
+
+• **config?**: `PlutusData`
+
+• **indexes?**: `bigint`[] = `[]`
+
+#### Returns
+
+`PlutusData`
+
+#### Defined in
+
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:637](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L637)
 
 ***
 
@@ -713,7 +775,7 @@ fields, used as the default order `extension`.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:722](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L722)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:764](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L764)
 
 ***
 
@@ -745,7 +807,7 @@ The `100`/`222`/`333` CIP-68 asset names for a pool identifier.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:554](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L554)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:557](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L557)
 
 ***
 
@@ -769,7 +831,7 @@ Must byte-match the pool-mint validator's `cbor.serialise(seed_utxo)`.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:538](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L538)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:541](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L541)
 
 ***
 
@@ -798,7 +860,7 @@ The order's inline datum, as CBOR hex.
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:740](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L740)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:782](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L782)
 
 ***
 
@@ -820,4 +882,4 @@ config's serialized CBOR. Pair the result with the module hash in
 
 #### Defined in
 
-[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:671](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L671)
+[packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts:713](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/DatumBuilders/DatumBuilder.V4.class.ts#L713)

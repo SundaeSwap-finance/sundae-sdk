@@ -64,6 +64,7 @@ SundaeSwap protocol.
 - [IDatumBuilderWithdrawV3Args](interfaces/IDatumBuilderWithdrawV3Args.md)
 - [IDepositArguments](interfaces/IDepositArguments.md)
 - [IDepositConfigArgs](interfaces/IDepositConfigArgs.md)
+- [IEscapeHatchV4Args](interfaces/IEscapeHatchV4Args.md)
 - [IFeesConfig](interfaces/IFeesConfig.md)
 - [IFractionV4](interfaces/IFractionV4.md)
 - [ILimitSwap](interfaces/ILimitSwap.md)
