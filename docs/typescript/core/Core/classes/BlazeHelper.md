@@ -40,7 +40,7 @@ names only by hash, keyed by hash, so a scooper can supply them.
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:262](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L262)
+[packages/core/src/Utilities/BlazeHelper.class.ts:285](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L285)
 
 ***
 
@@ -72,6 +72,38 @@ Helper function to parse addresses hashes from a Bech32 encoded address.
 
 ***
 
+### getStakeCredential()
+
+> `static` **getStakeCredential**(`stakeAddress`, `networkId`): `Credential`
+
+Returns the stake credential of a bech32 stake (reward) address.
+
+#### Parameters
+
+• **stakeAddress**: `string`
+
+A bech32 stake address, e.g. `stake1...`.
+
+• **networkId**: `number`
+
+The network the address must be on.
+
+#### Returns
+
+`Credential`
+
+The key or script credential of the address.
+
+#### Throws
+
+If the address is on another network, or is not a stake address.
+
+#### Defined in
+
+[packages/core/src/Utilities/BlazeHelper.class.ts:62](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L62)
+
+***
+
 ### isBaseAddress()
 
 > `static` **isBaseAddress**(`type`): `boolean`
@@ -90,7 +122,7 @@ The address type.
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:60](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L60)
+[packages/core/src/Utilities/BlazeHelper.class.ts:83](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L83)
 
 ***
 
@@ -136,7 +168,7 @@ Throws a useful error if the address, network, and instance network are on the w
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:200](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L200)
+[packages/core/src/Utilities/BlazeHelper.class.ts:223](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L223)
 
 ***
 
@@ -158,7 +190,7 @@ A list of values to merge together.
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:242](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L242)
+[packages/core/src/Utilities/BlazeHelper.class.ts:265](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L265)
 
 ***
 
@@ -180,7 +212,7 @@ Throws an error describing the address and contextual information.
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:227](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L227)
+[packages/core/src/Utilities/BlazeHelper.class.ts:250](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L250)
 
 ***
 
@@ -207,7 +239,7 @@ and that the address is on the correct network.
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:112](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L112)
+[packages/core/src/Utilities/BlazeHelper.class.ts:135](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L135)
 
 ***
 
@@ -229,4 +261,4 @@ Validates that an address matches the provided network.
 
 #### Defined in
 
-[packages/core/src/Utilities/BlazeHelper.class.ts:164](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L164)
+[packages/core/src/Utilities/BlazeHelper.class.ts:187](https://github.com/SundaeSwap-finance/sundae-sdk/blob/main/packages/core/src/Utilities/BlazeHelper.class.ts#L187)

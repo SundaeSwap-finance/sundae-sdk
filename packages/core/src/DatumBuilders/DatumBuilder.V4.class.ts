@@ -594,6 +594,35 @@ export class DatumBuilderV4 implements DatumBuilderAbstract {
   }
 
   /**
+   * The pool spend validator's `EscapeHatch` redeemer:
+   * `Constr 0 [redeemed_lp]` (`PoolRedeemer` constructor 0).
+   */
+  static buildEscapeHatchRedeemer(redeemedLp: bigint): Core.PlutusData {
+    const fields = new Core.PlutusList();
+    fields.add(Core.PlutusData.newInteger(redeemedLp));
+    return Core.PlutusData.newConstrPlutusData(
+      new Core.ConstrPlutusData(0n, fields),
+    );
+  }
+
+  /**
+   * The pool-mint `MintLP` redeemer: `Constr 1 [[ident, ..]]`. It authorizes
+   * minting or burning the LP of each listed pool; each pool's spend
+   * validator checks the quantity against its own datum.
+   */
+  static buildMintLpRedeemer(poolIdents: string[]): Core.PlutusData {
+    const idents = new Core.PlutusList();
+    for (const ident of poolIdents) {
+      idents.add(Core.PlutusData.newBytes(Buffer.from(ident, "hex")));
+    }
+    const fields = new Core.PlutusList();
+    fields.add(Core.PlutusData.newList(idents));
+    return Core.PlutusData.newConstrPlutusData(
+      new Core.ConstrPlutusData(1n, fields),
+    );
+  }
+
+  /**
    * A module's `Create` redeemer: `Constr 0 [config]` — used at pool creation
    * to validate each module's initial `module_state` commitment. Pass the
    * module's config `PlutusData`, or omit it for a config-less module (e.g.
