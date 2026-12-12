@@ -1314,24 +1314,64 @@ describe("TxBuilderV4", () => {
       });
     });
 
-    it("refuses a concentrated-liquidity launch price outside the ladder", async () => {
+    describe("a concentrated-liquidity launch price outside the ladder", () => {
       const ladder = ConcentratedLiquidityPool.uniformLadder(
         4,
         { num: 95n, den: 100n },
         { num: 105n, den: 100n },
         { num: 3n, den: 1000n },
       );
-      await expect(
-        builder.mintPool({
+      const created = async (launchSqrtPrice: { num: bigint; den: bigint }) => {
+        wireMints();
+        const composed = await builder.mintPool({
           assets: [TOKEN, TOKEN_B],
-          curve: {
-            kind: "concentratedLiquidity",
-            ladder,
-            launchSqrtPrice: { num: 2n, den: 1n },
-          },
+          curve: { kind: "concentratedLiquidity", ladder, launchSqrtPrice },
           ownerAddress: OWNER,
-        }),
-      ).rejects.toThrow(/inside the ladder/);
+        });
+        const datum = parse(
+          V4Types.PoolDatum,
+          Core.PlutusData.fromCbor(Core.HexBlob(composed.datum as string)),
+        );
+        const [a, b] = datum.assets.map((x) => x[1]);
+        return { a: a!, b: b!, totalLp: datum.total_lp };
+      };
+      // The chain's Create check: the reserves pass the band proof at the
+      // pool's counter in the band the witness names.
+      const proven = (a: bigint, b: bigint, totalLp: bigint) => {
+        const w = ConcentratedLiquidityPool.findWitness(ladder, a, b)!;
+        expect(w).not.toBeNull();
+        expect(w.x).toEqual(totalLp);
+        expect(
+          ConcentratedLiquidityPool.bandProof(
+            ConcentratedLiquidityPool.indexLadder(ladder),
+            a,
+            b,
+            w.x,
+            w.k,
+          ),
+        ).toBe(true);
+        return w;
+      };
+
+      it("starts the pool at the top edge, all in asset B, when the price is over the ladder", async () => {
+        const { a, b, totalLp } = await created({ num: 2n, den: 1n });
+        expect(a).toEqual(0n);
+        expect(b > 0n).toBe(true);
+        expect(proven(a, b, totalLp).k).toEqual(ladder.bands.length - 1);
+      });
+
+      it("starts the pool at the top edge when the price is exactly the top edge", async () => {
+        const top = await created(ladder.closing);
+        const over = await created({ num: 2n, den: 1n });
+        expect(top).toEqual(over);
+      });
+
+      it("starts the pool at the bottom edge, all in asset A, when the price is under the ladder", async () => {
+        const { a, b, totalLp } = await created({ num: 1n, den: 2n });
+        expect(b).toEqual(0n);
+        expect(a > 0n).toBe(true);
+        expect(proven(a, b, totalLp).k).toEqual(0);
+      });
     });
 
     it("rejects a non-constant-sum curve", async () => {
