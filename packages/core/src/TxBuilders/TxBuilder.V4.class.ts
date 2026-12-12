@@ -1590,20 +1590,46 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
       if (!first) {
         throw new Error("mintPool: the ladder has no bands.");
       }
+      if (launchSqrtPrice.num <= 0n || launchSqrtPrice.den <= 0n) {
+        throw new Error(
+          "mintPool: the launch sqrt-price must be a positive fraction.",
+        );
+      }
       // The chain stores no launch price: Create checks the reserves
-      // against the ladder at the initial band. A launch price under the
-      // ladder starts the pool at its bottom edge, all in asset A; one at or
-      // over the top starts it at the top edge, all in asset B. Either pool
-      // comes into range when the market price reaches it.
+      // against the ladder at the initial band. A launch price at or under
+      // the ladder starts the pool at its bottom edge, all in asset A; one at
+      // or over the top starts it at the top edge, all in asset B. Either
+      // pool comes into range when the market price reaches it. At an edge
+      // every band is full of one asset, so the reserves are the bands'
+      // saturated amounts, rounded up as the chain's bounds are. (Inside a
+      // constant-sum band, interpolation leaves a floor's remainder on the
+      // other side, which a one-asset creator cannot fund.)
       const { closing } = ladder;
-      const launch =
-        launchSqrtPrice.num * first.den < first.num * launchSqrtPrice.den
-          ? first
+      const edge: "bottom" | "top" | undefined =
+        launchSqrtPrice.num * first.den <= first.num * launchSqrtPrice.den
+          ? "bottom"
           : launchSqrtPrice.num * closing.den >=
               closing.num * launchSqrtPrice.den
-            ? closing
-            : launchSqrtPrice;
+            ? "top"
+            : undefined;
+      const launch =
+        edge === "bottom" ? first : edge === "top" ? closing : launchSqrtPrice;
       const k0 = ConcentratedLiquidityPool.bandOf(ladder, launch);
+      const saturated = (x: bigint, side: "A" | "B"): bigint =>
+        ladder.bands.reduce(
+          (sum, _, i) =>
+            sum +
+            (side === "A"
+              ? ConcentratedLiquidityPool.aSat(ladder, x, i)
+              : ConcentratedLiquidityPool.bSat(ladder, x, i)),
+          0n,
+        );
+      const reservesFor = (x: bigint): { A: bigint; B: bigint } =>
+        edge === "bottom"
+          ? { A: saturated(x, "A"), B: 0n }
+          : edge === "top"
+            ? { A: 0n, B: saturated(x, "B") }
+            : ConcentratedLiquidityPool.reservesAt(ladder, x, k0, launch);
       // The floored reserves can witness a counter a few below the one
       // asked for. Raise the ask by the shortfall until the witness is at
       // or above the minimum.
@@ -1611,7 +1637,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
       let r: { A: bigint; B: bigint } | undefined;
       let w: ConcentratedLiquidityPool.TWitness | null = null;
       for (let attempt = 0; attempt < 32; attempt++) {
-        r = ConcentratedLiquidityPool.reservesAt(ladder, target, k0, launch);
+        r = reservesFor(target);
         w = ConcentratedLiquidityPool.findWitness(ladder, r.A, r.B);
         if (!w || w.x >= minCounter) break;
         target += minCounter - w.x;
