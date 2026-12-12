@@ -301,10 +301,12 @@ export type TPoolCurveV4 =
        */
       ladder: ConcentratedLiquidityPool.TLadder;
       /**
-       * The launch sqrt-price (B per A, under a square root), which must lie
-       * inside the ladder. The pool's reserves are DERIVED from it and the
-       * counter: `args.assets` names the two assets and their order; its
-       * amounts are replaced by what the ladder holds at this price.
+       * The launch sqrt-price (B per A, under a square root). The pool's
+       * reserves are DERIVED from it and the counter: `args.assets` names
+       * the two assets and their order; its amounts are replaced by what the
+       * ladder holds at this price. A price under the ladder starts the pool
+       * at its bottom edge, all in asset A; a price at or over its top edge
+       * starts it at the top edge, all in asset B.
        */
       launchSqrtPrice: IFractionV4;
       /**
@@ -1584,18 +1586,50 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
           `mintPool: the concentrated-liquidity counter ${asked} is too small; the chain requires at least ${minCounter} (1000 × weight_total ${ladder.weightTotal}).`,
         );
       }
-      const launch = { num: launchSqrtPrice.num, den: launchSqrtPrice.den };
       const first = ladder.bands[0]?.start;
-      if (
-        !first ||
-        launch.num * first.den < first.num * launch.den ||
-        launch.num * ladder.closing.den >= ladder.closing.num * launch.den
-      ) {
+      if (!first) {
+        throw new Error("mintPool: the ladder has no bands.");
+      }
+      if (launchSqrtPrice.num <= 0n || launchSqrtPrice.den <= 0n) {
         throw new Error(
-          "mintPool: the launch sqrt-price must lie inside the ladder.",
+          "mintPool: the launch sqrt-price must be a positive fraction.",
         );
       }
+      // The chain stores no launch price: Create checks the reserves
+      // against the ladder at the initial band. A launch price at or under
+      // the ladder starts the pool at its bottom edge, all in asset A; one at
+      // or over the top starts it at the top edge, all in asset B. Either
+      // pool comes into range when the market price reaches it. At an edge
+      // every band is full of one asset, so the reserves are the bands'
+      // saturated amounts, rounded up as the chain's bounds are. (Inside a
+      // constant-sum band, interpolation leaves a floor's remainder on the
+      // other side, which a one-asset creator cannot fund.)
+      const { closing } = ladder;
+      const edge: "bottom" | "top" | undefined =
+        launchSqrtPrice.num * first.den <= first.num * launchSqrtPrice.den
+          ? "bottom"
+          : launchSqrtPrice.num * closing.den >=
+              closing.num * launchSqrtPrice.den
+            ? "top"
+            : undefined;
+      const launch =
+        edge === "bottom" ? first : edge === "top" ? closing : launchSqrtPrice;
       const k0 = ConcentratedLiquidityPool.bandOf(ladder, launch);
+      const saturated = (x: bigint, side: "A" | "B"): bigint =>
+        ladder.bands.reduce(
+          (sum, _, i) =>
+            sum +
+            (side === "A"
+              ? ConcentratedLiquidityPool.aSat(ladder, x, i)
+              : ConcentratedLiquidityPool.bSat(ladder, x, i)),
+          0n,
+        );
+      const reservesFor = (x: bigint): { A: bigint; B: bigint } =>
+        edge === "bottom"
+          ? { A: saturated(x, "A"), B: 0n }
+          : edge === "top"
+            ? { A: 0n, B: saturated(x, "B") }
+            : ConcentratedLiquidityPool.reservesAt(ladder, x, k0, launch);
       // The floored reserves can witness a counter a few below the one
       // asked for. Raise the ask by the shortfall until the witness is at
       // or above the minimum.
@@ -1603,7 +1637,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
       let r: { A: bigint; B: bigint } | undefined;
       let w: ConcentratedLiquidityPool.TWitness | null = null;
       for (let attempt = 0; attempt < 32; attempt++) {
-        r = ConcentratedLiquidityPool.reservesAt(ladder, target, k0, launch);
+        r = reservesFor(target);
         w = ConcentratedLiquidityPool.findWitness(ladder, r.A, r.B);
         if (!w || w.x >= minCounter) break;
         target += minCounter - w.x;
@@ -2066,7 +2100,10 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
     for (const a of assets) {
       if (SundaeUtils.isAdaAsset(a.metadata)) {
         lovelace += a.amount;
-      } else {
+      } else if (a.amount > 0n) {
+        // A Value holds no zero quantity. A reserve of 0 (a concentrated-
+        // liquidity pool born out of range) needs no entry: the chain checks
+        // quantity_of(value, asset) >= the declared amount.
         multiasset.push([a.metadata.assetId.replace(".", ""), a.amount]);
       }
     }
