@@ -845,6 +845,201 @@ describe("TxBuilderV4", () => {
     });
   });
 
+  describe("escapeHatch()", () => {
+    const IDENT = "03".repeat(28);
+    const { nft: NFT_NAME, lp: LP_NAME } = DatumBuilderV4.cip68Names(IDENT);
+    const NFT_UNIT = POOL_MINT_HASH + NFT_NAME;
+    const LP_UNIT = POOL_MINT_HASH + LP_NAME;
+    const ADA_RESERVE = 14_777_828_549n;
+    const TOKEN_RESERVE = 1_470_786_156n;
+    const TOTAL_LP = 673_004_446_198n;
+    const PREMINTED = 237_444_365_784n;
+    const SURPLUS = 15_000_000n;
+    // Undeclared, so the pool output must carry it through unchanged.
+    const STRAY_UNIT = "ee".repeat(28) + "4a554e4b";
+
+    const poolAddress = Core.addressFromCredentials(
+      Core.NetworkId.Mainnet,
+      Core.Credential.fromCore({
+        hash: Core.Hash28ByteBase16(POOL_HASH),
+        type: Core.CredentialType.ScriptHash,
+      }),
+    );
+
+    const poolDatumInline = () =>
+      builder.datumBuilder.buildPoolDatum({
+        assets: [
+          new AssetAmount(ADA_RESERVE, ADA_METADATA),
+          new AssetAmount(TOKEN_RESERVE, TOKEN.metadata),
+        ],
+        totalLp: TOTAL_LP,
+        circulatingLp: TOTAL_LP,
+        premintedLp: PREMINTED,
+        identifier: IDENT,
+        actions: [{ tag: 100n, enabled: true, modules: [CL_HASH] }],
+        moduleState: [[CL_HASH, "12".repeat(32)]],
+        minSurplus: SURPLUS,
+      }).inline;
+
+    const wirePool = () => {
+      const poolUtxo = Core.TransactionUnspentOutput.fromCore([
+        new Core.TransactionInput(Core.TransactionId("fa".repeat(32)), 0n).toCore(),
+        Core.TransactionOutput.fromCore({
+          address: Core.PaymentAddress(poolAddress.toBech32()),
+          value: makeValue(
+            ADA_RESERVE + SURPLUS,
+            [TOKEN.metadata.assetId.replace(".", ""), TOKEN_RESERVE],
+            [NFT_UNIT, 1n],
+            [LP_UNIT, PREMINTED],
+            [STRAY_UNIT, 7n],
+          ).toCore(),
+          datum: Core.PlutusData.fromCbor(
+            Core.HexBlob(poolDatumInline()),
+          ).toCore(),
+        }).toCore(),
+      ]);
+      const nftSpy = spyOn(
+        blazeInstance.provider,
+        "getUnspentOutputByNFT",
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(poolUtxo as any);
+      getUtxosByOutRefMock.mockImplementation(async (inputs) => [
+        Core.TransactionUnspentOutput.fromCore([
+          new Core.TransactionInput(
+            inputs[0].transactionId(),
+            inputs[0].index(),
+          ).toCore(),
+          Core.TransactionOutput.fromCore({
+            address: Core.getPaymentAddress(Core.addressFromBech32(OWNER)),
+            value: makeValue(5_000_000n).toCore(),
+          }).toCore(),
+        ]),
+      ]);
+      return { poolUtxo, nftSpy };
+    };
+
+    const run = async (redeemedLp: bigint) => {
+      const { poolUtxo, nftSpy } = wirePool();
+      const addInput = spyOn(BlazeTx.prototype, "addInput");
+      const addMint = spyOn(BlazeTx.prototype, "addMint");
+      const addOutput = spyOn(BlazeTx.prototype, "addOutput");
+      try {
+        const composed = await builder.escapeHatch({ ident: IDENT, redeemedLp });
+        const [input, inputRedeemer] = addInput.mock.calls.at(-1)!;
+        const [policy, minted, mintRedeemer] = addMint.mock.calls.at(-1)!;
+        const [output] = addOutput.mock.calls.at(-1)!;
+        return {
+          composed,
+          poolUtxo,
+          input,
+          inputRedeemer: inputRedeemer as Core.PlutusData,
+          policy,
+          minted,
+          mintRedeemer: mintRedeemer as Core.PlutusData,
+          output,
+        };
+      } finally {
+        addInput.mockRestore();
+        addMint.mockRestore();
+        addOutput.mockRestore();
+        nftSpy.mockRestore();
+      }
+    };
+
+    it("redeems the whole circulating LP, emptying the reserves", async () => {
+      const r = await run(TOTAL_LP);
+
+      expect(r.input).toBe(r.poolUtxo);
+      expect(r.inputRedeemer.toCbor()).toEqual(
+        DatumBuilderV4.buildEscapeHatchRedeemer(TOTAL_LP).toCbor(),
+      );
+      // Constr 0 [redeemed_lp].
+      expect(r.inputRedeemer.asConstrPlutusData()!.getAlternative()).toEqual(0n);
+
+      expect(String(r.policy)).toEqual(POOL_MINT_HASH);
+      expect([...r.minted.entries()]).toEqual([[LP_NAME, -TOTAL_LP]]);
+      // MintLP is Constr 1 [[ident]].
+      const mintFields = r.mintRedeemer.asConstrPlutusData()!;
+      expect(mintFields.getAlternative()).toEqual(1n);
+      expect(
+        Buffer.from(
+          mintFields.getData().get(0).asList()!.get(0).asBoundedBytes()!,
+        ).toString("hex"),
+      ).toEqual(IDENT);
+
+      // The continuing output: same address, NFT, preminted LP, surplus and
+      // the undeclared token; no reserves.
+      expect(r.output.address().toBech32()).toEqual(poolAddress.toBech32());
+      const value = r.output.amount();
+      expect(value.coin()).toEqual(SURPLUS);
+      const ma = value.multiasset()!;
+      expect(ma.get(Core.AssetId(NFT_UNIT))).toEqual(1n);
+      expect(ma.get(Core.AssetId(LP_UNIT))).toEqual(PREMINTED);
+      expect(ma.get(Core.AssetId(STRAY_UNIT))).toEqual(7n);
+      expect(ma.has(Core.AssetId(TOKEN.metadata.assetId.replace(".", "")))).toBe(
+        false,
+      );
+      expect(r.output.scriptRef()).toBeUndefined();
+
+      const out = parse(V4Types.PoolDatum, r.output.datum()!.asInlineData()!);
+      expect(out.assets.map(([, q]) => q)).toEqual([0n, 0n]);
+      expect(out.total_lp).toEqual(0n);
+      expect(out.circulating_lp).toEqual(0n);
+      expect(out.preminted_lp).toEqual(PREMINTED);
+      expect(r.composed.datum).toEqual(r.output.datum()!.asInlineData()!.toCbor());
+      expect(r.composed.fees.deposit.amount).toEqual(0n);
+    });
+
+    it("copies every datum field but assets, total_lp and circulating_lp byte for byte", async () => {
+      const r = await run(TOTAL_LP / 3n);
+      const inFields = Core.PlutusData.fromCbor(Core.HexBlob(poolDatumInline()))
+        .asConstrPlutusData()!
+        .getData();
+      const outFields = r.output.datum()!.asInlineData()!.asConstrPlutusData()!.getData();
+      expect(outFields.getLength()).toEqual(inFields.getLength());
+      for (let i = 3; i < inFields.getLength(); i++) {
+        expect(outFields.get(i).toCbor()).toEqual(inFields.get(i).toCbor());
+      }
+    });
+
+    it("pays each reserve floor(reserve * redeemed / total_lp) on a partial redemption", async () => {
+      const redeemed = 100_000_000_001n;
+      const r = await run(redeemed);
+      const adaPayout = (ADA_RESERVE * redeemed) / TOTAL_LP;
+      const tokenPayout = (TOKEN_RESERVE * redeemed) / TOTAL_LP;
+
+      const out = parse(V4Types.PoolDatum, r.output.datum()!.asInlineData()!);
+      expect(out.assets.map(([, q]) => q)).toEqual([
+        ADA_RESERVE - adaPayout,
+        TOKEN_RESERVE - tokenPayout,
+      ]);
+      expect(out.total_lp).toEqual(TOTAL_LP - redeemed);
+      expect(out.circulating_lp).toEqual(TOTAL_LP - redeemed);
+      expect(r.output.amount().coin()).toEqual(ADA_RESERVE - adaPayout + SURPLUS);
+      expect(
+        r.output
+          .amount()
+          .multiasset()!
+          .get(Core.AssetId(TOKEN.metadata.assetId.replace(".", ""))),
+      ).toEqual(TOKEN_RESERVE - tokenPayout);
+      expect([...r.minted.entries()]).toEqual([[LP_NAME, -redeemed]]);
+    });
+
+    it("refuses more LP than circulates, and a non-positive amount", async () => {
+      const { nftSpy } = wirePool();
+      try {
+        await expect(
+          builder.escapeHatch({ ident: IDENT, redeemedLp: TOTAL_LP + 1n }),
+        ).rejects.toThrow("exceeds the pool's circulating LP");
+        await expect(
+          builder.escapeHatch({ ident: IDENT, redeemedLp: 0n }),
+        ).rejects.toThrow("must be positive");
+      } finally {
+        nftSpy.mockRestore();
+      }
+    });
+  });
+
   describe("mintPool()", () => {
     const SEED_TX = "ef".repeat(32);
     const TOKEN_B = new AssetAmount(1_000_000n, {

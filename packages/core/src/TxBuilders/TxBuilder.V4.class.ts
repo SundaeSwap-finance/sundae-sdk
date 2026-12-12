@@ -357,6 +357,14 @@ export interface IMintPoolV4Args {
   referralFee?: ITxBuilderReferralFee;
 }
 
+/** Arguments for redeeming LP directly against a pool via {@link TxBuilderV4.escapeHatch}. */
+export interface IEscapeHatchV4Args {
+  /** The pool identifier (28-byte hex). */
+  ident: string;
+  /** The LP to burn. Must be positive and at most the pool's circulating LP. */
+  redeemedLp: bigint;
+}
+
 /**
  * A decoded v4 pool — the shape returned by {@link TxBuilderV4.getPoolByIdent}.
  * Unlike the 2-asset `IPoolData`, this represents the full v4 `PoolDatum`
@@ -1480,6 +1488,134 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
   }
 
   /**
+   * Redeems LP directly against a pool through the pool validator's
+   * `EscapeHatch` path. No order and no scooper are involved: the LP holder
+   * spends the pool, burns `redeemedLp` and takes the pro-rata share of every
+   * declared reserve, `floor(reserve * redeemedLp / total_lp)`. No module
+   * runs on this path, so it also redeems the pool's whole circulating LP,
+   * which a scooped withdraw cannot do on a concentrated-liquidity pool (the
+   * ladder has no witness for empty reserves).
+   *
+   * The pool output keeps everything but the payout: the NFT, the preminted
+   * LP, the lovelace surplus and any undeclared tokens, which the validator
+   * requires. The output datum differs from the input only in `assets`,
+   * `total_lp` and `circulating_lp`; every other field is copied from the
+   * input datum unchanged. The payout and the change go to the wallet's
+   * change address.
+   */
+  public async escapeHatch(
+    args: IEscapeHatchV4Args,
+  ): Promise<IComposedTx<TBlazeTx, Core.Transaction>> {
+    const { ident, redeemedLp } = args;
+    if (redeemedLp <= 0n) {
+      throw new Error("escapeHatch: redeemedLp must be positive.");
+    }
+
+    const [pool, poolMint] = await Promise.all([
+      this.getPoolByIdent(ident),
+      this.getValidatorScript(V4_VALIDATORS.poolMint),
+    ]);
+    if (redeemedLp > pool.circulatingLp) {
+      throw new Error(
+        `escapeHatch: redeemedLp ${redeemedLp} exceeds the pool's ` +
+          `circulating LP ${pool.circulatingLp}.`,
+      );
+    }
+
+    const inputDatum = pool.utxo.output().datum()?.asInlineData();
+    const fields = inputDatum?.asConstrPlutusData()?.getData();
+    if (!inputDatum || !fields) {
+      throw new Error(
+        `escapeHatch: pool UTxO for ${ident} carries no PoolDatum.`,
+      );
+    }
+    // The payout per reserve, in datum order, as the validator computes it.
+    const payouts = pool.assets.map(({ assetId, quantity }) => ({
+      assetId,
+      payout: (quantity * redeemedLp) / pool.totalLp,
+    }));
+
+    // Rewrite fields 0-2 (assets, total_lp, circulating_lp) in the raw datum,
+    // so every other field keeps its exact encoding.
+    const oldAssets = fields.get(0).asList();
+    if (!oldAssets || oldAssets.getLength() !== payouts.length) {
+      throw new Error("escapeHatch: pool datum assets do not decode.");
+    }
+    const newAssets = new Core.PlutusList();
+    for (let i = 0; i < oldAssets.getLength(); i++) {
+      const pair = oldAssets.get(i).asList();
+      if (!pair) {
+        throw new Error("escapeHatch: pool datum asset entry does not decode.");
+      }
+      const newPair = new Core.PlutusList();
+      newPair.add(pair.get(0));
+      newPair.add(
+        Core.PlutusData.newInteger(pool.assets[i].quantity - payouts[i].payout),
+      );
+      newAssets.add(Core.PlutusData.newList(newPair));
+    }
+    const newFields = new Core.PlutusList();
+    newFields.add(Core.PlutusData.newList(newAssets));
+    newFields.add(Core.PlutusData.newInteger(pool.totalLp - redeemedLp));
+    newFields.add(Core.PlutusData.newInteger(pool.circulatingLp - redeemedLp));
+    for (let i = 3; i < fields.getLength(); i++) newFields.add(fields.get(i));
+    const outputDatum = Core.PlutusData.newConstrPlutusData(
+      new Core.ConstrPlutusData(
+        inputDatum.asConstrPlutusData()!.getAlternative(),
+        newFields,
+      ),
+    );
+
+    // The pool output's value: the input value less the payout.
+    const inputValue = pool.utxo.output().amount();
+    let lovelace = inputValue.coin();
+    const multiasset = new Map(inputValue.multiasset() ?? []);
+    for (const { assetId, payout } of payouts) {
+      if (assetId === "ada.lovelace") {
+        lovelace -= payout;
+        continue;
+      }
+      const unit = Core.AssetId(assetId.replace(".", ""));
+      const remaining = (multiasset.get(unit) ?? 0n) - payout;
+      if (remaining > 0n) {
+        multiasset.set(unit, remaining);
+      } else {
+        // A Value holds no zero quantity; the validator reads a missing
+        // asset as 0.
+        multiasset.delete(unit);
+      }
+    }
+    const poolOutput = new Core.TransactionOutput(
+      pool.utxo.output().address(),
+      new Core.Value(lovelace, multiasset.size > 0 ? multiasset : undefined),
+    );
+    poolOutput.setDatum(Core.Datum.newInlineData(outputDatum));
+
+    const [poolRefUtxo, poolMintRefUtxo] = await this.resolveRefUtxos([
+      { key: V4_VALIDATORS.pool },
+      { key: V4_VALIDATORS.poolMint },
+    ]);
+
+    const tx = this.newTxInstance();
+    tx.addInput(pool.utxo, DatumBuilderV4.buildEscapeHatchRedeemer(redeemedLp));
+    tx.addReferenceInput(poolRefUtxo);
+    tx.addReferenceInput(poolMintRefUtxo);
+    const { lp: lpName } = DatumBuilderV4.cip68Names(ident);
+    tx.addMint(
+      Core.PolicyId(poolMint.hash),
+      new Map([[Core.AssetName(lpName), -redeemedLp]]),
+      DatumBuilderV4.buildMintLpRedeemer([ident]),
+    );
+    tx.addOutput(poolOutput);
+
+    return this.completeTx({
+      tx,
+      datum: outputDatum.toCbor(),
+      deposit: 0n,
+    });
+  }
+
+  /**
    * Creates (mints) a new v4 pool. Consumes a seed UTxO from the creator to
    * derive the pool `identifier`, mints the CIP-68 `100`/`222`/`333` tokens, and
    * writes the pool UTxO (reserves + NFT + the preminted LP buffer) with a
@@ -2071,7 +2207,7 @@ export class TxBuilderV4 extends TxBuilderAbstractV4 {
         ]);
         if (!utxo) {
           throw new Error(
-            `mintPool: could not resolve reference UTxO for ${key} ` +
+            `could not resolve reference UTxO for ${key} ` +
               `(${ref.hash}#${ref.index}).`,
           );
         }
